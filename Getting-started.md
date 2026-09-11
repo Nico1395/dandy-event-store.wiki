@@ -36,12 +36,31 @@ services.AddDandyEventStore(cfg =>
 });
 ```
 
+For the configuration of aggregates, events and subscribers both the configuration API of the extension above and attributes can be used. The details of how to configure everything are discussed below.
+
+> [!NOTE]
+> When relying on attributes to configure aggregates, events or subscribers assemblies have to be provided using `ScanInAssemblies` so the framework knows where to look. Attributes will be scanned and evaluated during startup and won't slow down the event store's operations.
+
 ## Configuring aggregates
-Aggregates do not need specific fields. Other frameworks sometimes require properties such as `Version` or an `Id` with specific access modifiers. Something like that is not needed with DandyEventStore, since one of its core philosophies is to allow keeping the domain of an application clean and not require developers to tie that domain to a framework.
+Every apsect of an aggregate can be configured with the configuration API of the `AddDandyEventStore` extension from [above](https://github.com/Nico1395/dandy-event-store/wiki/Getting-started#configuring-services). As an alternative attributes such as the `AggregateAttribute` and `AggregateFactoryAttribute` can be used to fully configure an aggregate as well.
 
-Every apsect of an aggregate can be configured with the builder pattern of the `AddDandyEventStore` extension from [above](https://github.com/Nico1395/dandy-event-store/wiki/Getting-started#configuring-services). As an alternative attributes such as the `AggregateAttribute` and `AggregateFactoryAttribute` can be used to fully configure an aggregate as well.
+> [!IMPORTANT]
+> Aggregates do *not* need specific fields. Other frameworks sometimes require properties such as `Version` or an `Id`. Something like that is not needed with DandyEventStore, since one of its core philosophies is to allow keeping the domain of an application clean and not require developers to tie that domain to a framework.
 
-However for replaying events and constructing an aggregate during replay, an aggregate needs to have some kind of factory. There are three ways of configuring an aggregate factory:
+> [!IMPORTANT]
+> Because aggregates are serialized and deserialized managing the accessors appropriately is mandatory. Thus properties that are to be persisted have to have a public `set` or `init` accessor. You can use serialization attributes of your chosen serializer to configure the exact behavior further.
+
+### Keys
+Aggregates have keys. The key is stored with every snapshot and used to resolve the runtime type of the aggregate for deserialization. The key of an aggregate defaults to `Type.Name`. The key has to be unique across the event store. Multiple scenarios can occurr when using the event store:
+- If there are multiple aggregates with the same name in different namespaces, they keys should be manually set to avoid a conflicts and errors.
+- If an aggregate is moved into a different namespace and not renamed, the key should not change. 
+- If an aggregate is renamed its key will change and thus should be manually configured.
+
+> [!NOTE]
+> If an aggregate is not configured via the configuration API or attributes, it can be configured during the runtime when replaying it. This will default the key to `Type.Name` as expected.
+
+### Aggregate factories
+For replaying events and constructing an aggregate during replay, an aggregate needs to have some kind of factory. There are three ways of configuring an aggregate factory:
 - Implement an `IAggregateFactory<TAggregate>`
 - Configure a constructor `public Aggregate(Aggregate? snapshot, Envelope[] envelopes) { ... }`
   - Parameter names are _not_ important
@@ -51,6 +70,21 @@ However for replaying events and constructing an aggregate during replay, an agg
   - Parameter names are _not_ important
   - Parameter ordering _is_ important)
 
+The `IAggregateFactory<TAggregate>` allows to implement a factory completely outside of the domain if that is necessary. The approaches including the static factory method and constructor, closely align with the many barebones and basic example implementations of event sourcing you can find on the 
+internet. Both approaches allow implementing the specifics of how an aggregate processes events.
+
+> [!NOTE]
+> If an aggregate is not configured via the configuration API or attributes, it can be configured during the runtime when replaying it. The event store will attempt to resolve a factory. First a static factory method then a constructor with appropriate parameters, will be reflected. If neither exist, an implementation of `IAggreateFactory<TAggregate>` will be attempted to be resolved. If such a factory also doesn't exist, the replay will fail and intentionally throw an exception.
+
+### Snapshots
+Setting an aggregate's snapshot-interval in the configuration API or the `AggregateAttribute` activates snapshotting. A snapshot will always be created if snapshotting is enabled and `streamVersionBeforeAppendingEvents - streamVersionAfterAppendingEvents >= snapshotInterval` (see [this](https://github.com/Nico1395/dandy-event-store/blob/main/src/DandyEventStore/Configuration/Aggregates/AggregateConfiguration.cs)).
+
 ## Configuring events
+Every apsect of an event can be configured with the configuration API of the `AddDandyEventStore` extension from [above](https://github.com/Nico1395/dandy-event-store/wiki/Getting-started#configuring-services). As an alternative the `EventAttribute` can be used to fully configure an event as well.
+
+### Keys
+
+### Lifetime
+
 
 ## Configuring event subscribers
