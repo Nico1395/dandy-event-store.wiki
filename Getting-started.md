@@ -36,7 +36,7 @@ services.AddDandyEventStore(cfg =>
 });
 ```
 
-For the configuration of aggregates, events and subscribers both the configuration API of the extension above and attributes can be used. The details of how to configure everything are discussed below.
+For the configuration of aggregates, events and subscribers, both the configuration API of the extension above or the respective attribute (`AggregateAttribute`, `EventAttribute` or `SubscriberAttribute`) can be used. If an event is configured using the configuration API but also adorned with attributes, the attributes will overwrite the entire previous configuration.
 
 > [!NOTE]
 > When relying on attributes to configure aggregates, events or subscribers assemblies have to be provided using `ScanInAssemblies` so the framework knows where to look. Attributes will be scanned and evaluated during startup and won't slow down the event store's operations.
@@ -60,8 +60,6 @@ The key has to be unique across the event store (for the given category: aggrega
 Use the configuration API or the respective attribute (`AggregateAttribute`, `EventAttribute`, `SubscriberAttribute`) to configure the key if needed.
 
 ## Configuring aggregates
-Every apsect of an aggregate can be configured with the configuration API of the `AddDandyEventStore` extension from [above](https://github.com/Nico1395/dandy-event-store/wiki/Getting-started#configuring-services). As an alternative attributes such as the `AggregateAttribute` and `AggregateFactoryAttribute` can be used to fully configure an aggregate as well.
-
 > [!IMPORTANT]
 > Aggregates do *not* need specific fields. Other frameworks sometimes require properties such as `Version` or an `Id`. Something like that is not needed with DandyEventStore, since one of its core philosophies is to allow keeping the domain of an application clean and not require developers to tie that domain to a framework.
 
@@ -95,3 +93,16 @@ Every apsect of an event can be configured with the configuration API of the `Ad
 An event's lifetime determines how long it's stored in the outbox of the event store. This does not affect how long it's stored in the event store itself. If an event expires it wont be consumable for any consumer anymore, regardless whether consumption succeeded or failed. An event will removed from the outbox after its expiration.
 
 ## Configuring event subscribers
+Subscribers are implementations of `ISubscriber<TEvent>`. They will be automatically registered when specifying assemblies to `ScanInAssemblies`.
+
+Subscribers have to be configured to be notified. When resolving what subscribers to notify after appending events, the target subscriber's configurations will be fetched to resolve and instantiate only the subscribers that are actually needed. The framework explicitly doesn't resolve all `ISubsciber<TEvent>` for a given `TEvent`, since the mode affects how the subscriber will be processed (more on that below). This is done to reduce the overhead of resolving concrete subscriber implementations and their dependencies.
+
+### Mode
+A subscriber's mode determines when a subscriber is notified. It can be set using the configuration API and the `SubscriberAttribute`.
+
+When appending events to an event stream, right after events, outbox entries and the snapshot are stored in one transaction, subscribers configured with `SubscriberMode.Inline` are notified. Each subscriber generates a consumer entry for the outbox that is associated with the event's outbox entry. If the subscriber throws an exception, it will be stored as a failure and notified again asynchronously from that point on until the event expires or consumption succeeds. If the subscriber succeeds consuming the event it will be stored as a success and never notified of that event instance again.
+
+Subscribers configured with `SubscriberMode.Async` are only notified asynchronously. If the subscriber throws an exception, it will be stored as a failure and notified again until the event expires or consumption succeeds. If the subscriber succeeds consuming the event it will be stored as a success and never notified of that event instance again.
+
+### Exception handler
+If needed exception handlers implementing `ISubscriberExceptionHandler<TEvent>` can be added. They will be automatically registered when specifying assemblies to `ScanInAssemblies`.
